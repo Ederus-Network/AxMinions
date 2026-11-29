@@ -1,5 +1,6 @@
 package com.artillexstudios.axminions.listeners
 
+import com.artillexstudios.axapi.scheduler.Scheduler
 import com.artillexstudios.axapi.utils.ItemBuilder
 import com.artillexstudios.axapi.utils.StringUtils
 import com.artillexstudios.axminions.AxMinionsPlugin
@@ -58,6 +59,37 @@ class MinionInventoryListener : Listener {
         }
 
         coolDown.add(player, 250)
+
+        // Ederus: a friend (/minions add) only collects what a seller sold and adds fuel
+        when (com.artillexstudios.axminions.minions.MinionAccess.level(player, minion)) {
+            com.artillexstudios.axminions.minions.MinionAccess.Level.FULL -> {}
+            com.artillexstudios.axminions.minions.MinionAccess.Level.NONE -> {
+                Scheduler.get().runAt(player.location) { _ -> player.closeInventory() }
+                return
+            }
+            com.artillexstudios.axminions.minions.MinionAccess.Level.FRIEND -> {
+                val access = com.artillexstudios.axminions.minions.MinionAccess
+                val clicked = if (event.clickedInventory == player.inventory) null else event.clickedInventory?.getItem(event.slot)
+                val guiType = clicked?.itemMeta?.persistentDataContainer?.get(Keys.GUI, PersistentDataType.STRING)
+                when {
+                    guiType == "charge" -> {}
+                    guiType == "statistics" && access.isSeller(minion) -> {
+                        val paid = access.collect(player, minion)
+                        if (paid <= 0.0) {
+                            player.sendMessage(StringUtils.formatToString(Messages.PREFIX() + Messages.COLLECT_EMPTY()))
+                        } else {
+                            player.sendMessage(StringUtils.formatToString(Messages.PREFIX() + Messages.COLLECT_SUCCESS(),
+                                Placeholder.unparsed("amount", MONEY_FORMAT.format(paid))))
+                        }
+                        return
+                    }
+                    else -> {
+                        access.send(player, "only-owner", "<red>Como amigo solo puedes recolectar lo vendido y poner combustible.")
+                        return
+                    }
+                }
+            }
+        }
 
         val allowedTools = arrayListOf<Material>()
         run breaking@{
@@ -313,7 +345,7 @@ class MinionInventoryListener : Listener {
                             }
 
                             AxMinionsPlugin.integrations.getEconomyIntegration()?.let {
-                                minion.getOwner()?.let { player ->
+                                player.let { player ->
                                     it.takeBalance(player, Config.CHARGE_PRICE())
                                 }
                             }
@@ -370,7 +402,7 @@ class MinionInventoryListener : Listener {
                         }
 
                         AxMinionsPlugin.integrations.getEconomyIntegration()?.let {
-                            minion.getOwner()?.let { player ->
+                            player.let { player ->
                                 it.takeBalance(player, Config.CHARGE_PRICE())
                             }
                         }

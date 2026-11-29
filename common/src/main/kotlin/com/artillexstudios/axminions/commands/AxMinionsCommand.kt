@@ -34,12 +34,102 @@ class AxMinionsCommand {
     @Subcommand("list")
     @Description("List your minions and open their menus remotely")
     fun list(player: Player) {
-        if (MyMinionsMenu.ownedMinions(player).isEmpty()) {
+        // Ederus: with no minions of your own, friends' minions may still be there
+        if (MyMinionsMenu.ownedMinions(player).isEmpty() &&
+            com.artillexstudios.axminions.minions.MinionFriends.ownersFor(player.uniqueId).isEmpty()) {
             player.sendMessage(StringUtils.formatToString(Messages.PREFIX() + MyMinionsMenu.message("empty", "<red>No tienes minions colocados.")))
             return
         }
 
         MyMinionsMenu(player).open()
+    }
+
+    // Ederus: friends can collect what your sellers sold and add fuel, nothing else
+    @Subcommand("add")
+    @Description("Let a friend collect and add fuel to your minions")
+    @AutoComplete("@onlinePlayers")
+    fun addFriend(player: Player, name: String) {
+        val access = com.artillexstudios.axminions.minions.MinionAccess
+        val friends = com.artillexstudios.axminions.minions.MinionFriends
+        val online = org.bukkit.Bukkit.getPlayerExact(name)
+        val target: OfflinePlayer? = access.findPlayer(name)
+        if (target == null) {
+            access.send(player, "not-found", "<red>No encontramos a ese jugador.")
+            return
+        }
+        val targetName = target.name ?: name
+        val who = Placeholder.unparsed("player", targetName)
+        try {
+            when (friends.add(player.uniqueId, player.name, target.uniqueId, targetName)) {
+                com.artillexstudios.axminions.minions.MinionFriends.Result.SELF -> access.send(player, "self", "<red>No puedes agregarte a ti mismo.")
+                com.artillexstudios.axminions.minions.MinionFriends.Result.ALREADY -> access.send(player, "already", "<#FFCC00><player> ya tiene acceso a tus minions.", who)
+                com.artillexstudios.axminions.minions.MinionFriends.Result.FULL -> access.send(player, "full", "<red>Ya tienes <max> amigos. Quita uno con /minions remove.", Placeholder.unparsed("max", friends.max().toString()))
+                else -> {
+                    access.send(player, "added", "<#33FF33><player> ya puede recolectar lo vendido y poner combustible a tus minions.", who)
+                    if (online != null) access.send(online, "added-you", "<#33FF33><player> te dio acceso a sus minions. Míralos en /minions list.", Placeholder.unparsed("player", player.name))
+                }
+            }
+        } catch (e: IllegalStateException) {
+            access.send(player, "save-failed", "<red>No se pudo guardar. Inténtalo de nuevo.")
+        }
+    }
+
+    @Subcommand("remove")
+    @Description("Take away a friend's access to your minions")
+    @AutoComplete("@minionFriends")
+    fun removeFriend(player: Player, name: String) {
+        val access = com.artillexstudios.axminions.minions.MinionAccess
+        val friends = com.artillexstudios.axminions.minions.MinionFriends
+        var target: java.util.UUID? = null
+        var targetName = name
+        for ((uuid, saved) in friends.friendsOf(player.uniqueId)) {
+            if (saved.equals(name, true)) {
+                target = uuid
+                targetName = saved
+            }
+        }
+        if (target == null) {
+            target = access.findPlayer(name)?.uniqueId
+        }
+        val who = Placeholder.unparsed("player", targetName)
+        try {
+            if (target == null || friends.remove(player.uniqueId, target) != com.artillexstudios.axminions.minions.MinionFriends.Result.REMOVED) {
+                access.send(player, "missing", "<red><player> no tiene acceso a tus minions.", who)
+                return
+            }
+        } catch (e: IllegalStateException) {
+            access.send(player, "save-failed", "<red>No se pudo guardar. Inténtalo de nuevo.")
+            return
+        }
+        access.send(player, "removed", "<#FFCC00>Le quitaste a <player> el acceso a tus minions.", who)
+        val online = org.bukkit.Bukkit.getPlayer(target) ?: return
+        val open = online.openInventory.topInventory.holder
+        if ((open is MyMinionsMenu && open.owner == player.uniqueId) ||
+            (open is com.artillexstudios.axminions.api.minions.Minion && open.getOwnerUUID() == player.uniqueId)) {
+            online.closeInventory()
+        }
+        access.send(online, "removed-you", "<#FFCC00><player> te quitó el acceso a sus minions.", Placeholder.unparsed("player", player.name))
+    }
+
+    @Subcommand("friends")
+    @Description("List the friends that can help with your minions")
+    fun friends(player: Player) {
+        val access = com.artillexstudios.axminions.minions.MinionAccess
+        val friends = com.artillexstudios.axminions.minions.MinionFriends
+        val given = friends.friendsOf(player.uniqueId)
+        val owners = friends.ownersFor(player.uniqueId)
+        if (given.isEmpty()) {
+            access.send(player, "list-empty", "<gray>No le diste acceso a nadie. Agrega a un amigo con /minions add.")
+        } else {
+            access.send(player, "list", "<white>Amigos con acceso a tus minions (<amount>/<max>): <#FFCC00><names>",
+                Placeholder.unparsed("amount", given.size.toString()),
+                Placeholder.unparsed("max", friends.max().toString()),
+                Placeholder.unparsed("names", given.values.joinToString(", ")))
+        }
+        if (owners.isNotEmpty()) {
+            access.send(player, "list-owners", "<white>Te dieron acceso: <#FFCC00><names>",
+                Placeholder.unparsed("names", owners.joinToString(", ") { MyMinionsMenu.ownerName(it) }))
+        }
     }
 
     @Subcommand("give")

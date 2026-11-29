@@ -24,6 +24,12 @@ only-owner-break: true
 # You should enable this, if you aren't using a supported protection plugin!
 only-owner-gui: true
 
+# Ederus: /minions add <player>. Friends can only collect what the sellers sold and add fuel.
+friends:
+  max: 10
+  # false: the money a friend collects is for the friend (like /misspawners). true: for the owner.
+  money-to-owner: false
+
 # Should minions show holograms if they have an issue?
 # (They won't complain about not having a girlfriend, though!)
 # You can configure these messages in the messages.yml

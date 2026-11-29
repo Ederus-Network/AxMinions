@@ -163,6 +163,9 @@ class Minion(
                         openInventory(event.player)
                     } else if ((canBuildAt && !Config.ONLY_OWNER_GUI()) || event.player.hasPermission("axminions.*")) {
                         openInventory(event.player)
+                    } else if (MinionFriends.has(ownerUUID, event.player.uniqueId)) {
+                        // Ederus: friends see the menu; MinionInventoryListener limits what they can do
+                        openInventory(event.player)
                     }
                 }
             }

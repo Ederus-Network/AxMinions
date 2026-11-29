@@ -1,39 +1,114 @@
 package com.artillexstudios.axminions.listeners
 
+import com.artillexstudios.axapi.scheduler.Scheduler
 import com.artillexstudios.axapi.utils.StringUtils
+import com.artillexstudios.axminions.api.config.Config
 import com.artillexstudios.axminions.api.config.Messages
 import com.artillexstudios.axminions.api.utils.CoolDown
+import com.artillexstudios.axminions.api.utils.TimeUtils
+import com.artillexstudios.axminions.gui.FriendMinionsMenu
 import com.artillexstudios.axminions.gui.MyMinionsMenu
+import com.artillexstudios.axminions.minions.MinionAccess
+import com.artillexstudios.axminions.minions.MinionFriends
 import com.artillexstudios.axminions.minions.Minions
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryDragEvent
+import java.util.UUID
 
 class MyMinionsListener : Listener {
     private val coolDown = CoolDown<Player>()
 
     @EventHandler
     fun onInventoryDragEvent(event: InventoryDragEvent) {
-        if (event.inventory.holder !is MyMinionsMenu) return
+        if (event.inventory.holder !is MyMinionsMenu && event.inventory.holder !is FriendMinionsMenu) return
 
         event.isCancelled = true
     }
 
+    /** InventoryClickEvent forbids opening another inventory during its transaction. */
+    private fun later(player: Player, action: () -> Unit) {
+        Scheduler.get().runAt(player.location) { _ ->
+            if (player.isOnline) action()
+        }
+    }
+
+    private fun stillFriend(player: Player, owner: UUID): Boolean {
+        if (owner == player.uniqueId || MinionFriends.has(owner, player.uniqueId)) return true
+        player.closeInventory()
+        MinionAccess.send(player, "no-longer", "<red>Ya no tienes acceso a los minions de <owner>.",
+            Placeholder.unparsed("owner", MyMinionsMenu.ownerName(owner)))
+        return false
+    }
+
     @EventHandler
     fun onInventoryClickEvent(event: InventoryClickEvent) {
-        val menu = event.inventory.holder as? MyMinionsMenu ?: return
+        val holder = event.inventory.holder
+        if (holder is FriendMinionsMenu) {
+            event.isCancelled = true
+            val player = event.whoClicked as? Player ?: return
+            if (event.clickedInventory != event.inventory) return
+            if (coolDown.contains(player)) return
+            coolDown.add(player, 250)
+            if (event.slot == FriendMinionsMenu.BACK_SLOT) {
+                later(player) { MyMinionsMenu(player).open() }
+                return
+            }
+            val owner = holder.owners.getOrNull(event.slot) ?: return
+            if (!stillFriend(player, owner)) return
+            later(player) { MyMinionsMenu(player, 0, owner).open() }
+            return
+        }
+
+        val menu = holder as? MyMinionsMenu ?: return
         event.isCancelled = true
         val player = event.whoClicked as? Player ?: return
-        if (event.clickedInventory != event.inventory) return
+        if (event.clickedInventory == null) return
 
         if (coolDown.contains(player)) return
         coolDown.add(player, 250)
 
+        if (!stillFriend(player, menu.owner)) return
+
+        // A fuel clicked in the player's own inventory is shared among all the minions shown
+        if (event.clickedInventory == player.inventory) {
+            if (!Config.CHARGE_ENABLED()) return
+            val slot = event.slot
+            val original = player.inventory.getItem(slot) ?: return
+            if (MinionAccess.fuelSeconds(original) == null) {
+                MinionAccess.send(player, "not-fuel", "<red>Eso no es combustible para minions.")
+                return
+            }
+            val minions = MinionAccess.minionsOf(menu.owner)
+            if (minions.isEmpty()) return
+            // Work on a copy and write back what is left, so the slot always matches what was spent
+            val stack = original.clone()
+            val result = MinionAccess.fuelAll(stack, minions)
+            if (result.used > 0) {
+                player.inventory.setItem(slot, if (stack.amount <= 0) null else stack)
+                later(player) { player.updateInventory() }
+            }
+            if (result.used == 0) {
+                MinionAccess.send(player, "fuel-full", "<#FFCC00>Todos los minions ya tienen la carga llena.")
+            } else {
+                MinionAccess.send(player, "fuel-done", "<#33FF33>Repartiste <used> de combustible entre <minions> minions (<time> en total).",
+                    Placeholder.unparsed("used", result.used.toString()),
+                    Placeholder.unparsed("minions", result.minions.toString()),
+                    Placeholder.unparsed("time", TimeUtils.format(result.seconds * 1000L)))
+            }
+            menu.refresh()
+            return
+        }
+
+        if (event.clickedInventory != event.inventory) return
+
         when (event.slot) {
             MyMinionsMenu.PREVIOUS_SLOT -> {
-                menu.changePage(-1)
+                if (menu.page() > 0) menu.changePage(-1)
+                else if (!menu.own) later(player) { FriendMinionsMenu(player).open() }
                 return
             }
 
@@ -41,20 +116,55 @@ class MyMinionsListener : Listener {
                 menu.changePage(1)
                 return
             }
+
+            MyMinionsMenu.FRIENDS_SLOT -> {
+                if (menu.own) later(player) { FriendMinionsMenu(player).open() }
+                return
+            }
+
+            MyMinionsMenu.COLLECT_SLOT -> {
+                var total = 0.0
+                var sellers = 0
+                for (minion in MinionAccess.minionsOf(menu.owner)) {
+                    val paid = MinionAccess.collect(player, minion)
+                    if (paid > 0) {
+                        total += paid
+                        sellers++
+                    }
+                }
+                if (sellers == 0) {
+                    MinionAccess.send(player, "collect-empty", "<#FFCC00>Los vendedores no tienen dinero guardado.")
+                } else if (!menu.own && MinionFriends.moneyToOwner()) {
+                    MinionAccess.send(player, "collect-done-owner", "<#33FF33>Recolectaste <#FFCC00>$<amount></#FFCC00> de <sellers> vendedores para <owner>.",
+                        Placeholder.unparsed("amount", MinionAccess.money(total)),
+                        Placeholder.unparsed("sellers", sellers.toString()),
+                        Placeholder.unparsed("owner", MyMinionsMenu.ownerName(menu.owner)))
+                } else {
+                    MinionAccess.send(player, "collect-done", "<#33FF33>Recolectaste <#FFCC00>$<amount></#FFCC00> de <sellers> vendedores.",
+                        Placeholder.unparsed("amount", MinionAccess.money(total)),
+                        Placeholder.unparsed("sellers", sellers.toString()))
+                }
+                menu.refresh()
+                return
+            }
+
+            MyMinionsMenu.FUEL_SLOT -> {
+                MinionAccess.send(player, "fuel-how", "<#FFCC00>Haz clic en un combustible de tu inventario para repartirlo entre todos.")
+                return
+            }
         }
 
         val minion = menu.minionAt(event.slot) ?: return
 
         // It may have been picked up or changed hands while the menu was open
-        if (minion.getOwnerUUID() != player.uniqueId || !Minions.getMinions().contains(minion)) {
-            player.sendMessage(StringUtils.formatToString(Messages.PREFIX() + MyMinionsMenu.message("gone", "<red>Ese minion ya no est\u00e1 colocado.")))
+        if (minion.getOwnerUUID() != menu.owner || !Minions.getMinions().contains(minion)) {
+            player.sendMessage(StringUtils.formatToString(Messages.PREFIX() + MyMinionsMenu.message("gone", "<red>Ese minion ya no está colocado.")))
             menu.refresh()
             return
         }
 
-        // Same as right clicking it in the world as its owner: its own GUI
-        // (charge, upgrade, storage, tool...). Minions stay in memory with
-        // their world loaded, so an unloaded chunk does not matter here.
+        // Same as right clicking it in the world: its own GUI. A friend sees it too,
+        // but MinionInventoryListener only lets them collect and add fuel.
         minion.openInventory(player)
     }
 }

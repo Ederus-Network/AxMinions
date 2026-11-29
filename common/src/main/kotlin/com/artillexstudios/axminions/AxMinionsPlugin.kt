@@ -107,6 +107,18 @@ class AxMinionsPlugin : AxPlugin() {
             return@registerSuggestion MinionTypes.getMinionTypes().values.map { it.getName() }
         }
 
+        // Ederus: friends that may collect and add fuel (/minions add)
+        com.artillexstudios.axminions.minions.MinionFriends.load(File(dataFolder, "friends.yml").toPath())
+
+        handler.autoCompleter.registerSuggestion("onlinePlayers") { _, sender, _ ->
+            return@registerSuggestion Bukkit.getOnlinePlayers().map { it.name }.filter { it != sender.name }
+        }
+
+        handler.autoCompleter.registerSuggestion("minionFriends") { _, sender, _ ->
+            val player = Bukkit.getPlayer(sender.uniqueId) ?: return@registerSuggestion emptyList<String>()
+            return@registerSuggestion com.artillexstudios.axminions.minions.MinionFriends.friendsOf(player.uniqueId).values.toList()
+        }
+
         handler.register(AxMinionsCommand())
 
         if (handler.isBrigadierSupported) {
