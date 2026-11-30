@@ -59,6 +59,10 @@ class SellerMinionType : MinionType("seller", AxMinionsPlugin.INSTANCE.getResour
     private var damagedFromLevel = DEFAULT_DAMAGED_FROM_LEVEL
     private var damagedMaterials: Set<Material> = emptySet()
     private var limits: Map<Material, Int> = emptyMap()
+
+    // Ederus: what one run sold, for MinionSellEvent (runs are on the main thread, one at a time).
+    private val runSold = HashMap<String, Long>()
+    private var runMoney = 0.0
     private var today = ""
 
     private fun refreshSettings() {
@@ -161,6 +165,8 @@ class SellerMinionType : MinionType("seller", AxMinionsPlugin.INSTANCE.getResour
             limitsLoaded = true
         }
 
+        runSold.clear()
+        runMoney = 0.0
         for (it in minion.getLinkedInventory()!!.contents) {
             if (it == null || it.type == Material.AIR) {
                 continue
@@ -200,6 +206,21 @@ class SellerMinionType : MinionType("seller", AxMinionsPlugin.INSTANCE.getResour
         if (dailyLimits.isDirty() && System.currentTimeMillis() - lastLimitsSave >= LIMITS_SAVE_EVERY_MS) {
             lastLimitsSave = System.currentTimeMillis()
             dailyLimits.save(limitsFile())
+        }
+
+        // Ederus: one event per run with what was sold (EDM Sentinel adds it up between accounts of the same IP).
+        if (runSold.isNotEmpty()) {
+            val caps = HashMap<String, Long>()
+            for ((m, l) in limits) caps[m.name] = l.toLong()
+            val event = com.artillexstudios.axminions.api.events.MinionSellEvent(minion, minion.getOwnerUUID(),
+                HashMap(runSold), runMoney, caps)
+            runSold.clear()
+            runMoney = 0.0
+            try {
+                org.bukkit.Bukkit.getPluginManager().callEvent(event)
+            } catch (t: Throwable) {
+                // A listener that fails must never stop the seller.
+            }
         }
     }
 
@@ -244,6 +265,8 @@ class SellerMinionType : MinionType("seller", AxMinionsPlugin.INSTANCE.getResour
         minion.setActions(minion.getActionAmount() + selling)
         minion.damageTool()
         minion.setStorage(minion.getStorage() + price)
+        runSold.merge(it.type.name, selling.toLong(), Long::plus)
+        runMoney += price
 
         if (limit != null) {
             dailyLimits.add(minion.getOwnerUUID(), it.type.name, selling, today)
