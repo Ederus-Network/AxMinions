@@ -222,7 +222,9 @@ class MyMinionsMenu(private val player: Player, private var page: Int = 0, val o
                     "",
                     "<gray>Haz clic en un combustible de tu",
                     "<gray>inventario: se reparte por igual",
-                    "<gray>entre todos y solo se gasta lo necesario."
+                    "<gray>entre todos y solo se gasta lo necesario.",
+                    "",
+                    "<#FB8E08><b>(!)</b> Clic para ver el combustible de cada uno"
                 )), *fuelResolvers)
                 .get())
         }

@@ -105,6 +105,7 @@ class AxMinionsCommand {
         val online = org.bukkit.Bukkit.getPlayer(target) ?: return
         val open = online.openInventory.topInventory.holder
         if ((open is MyMinionsMenu && open.owner == player.uniqueId) ||
+            (open is com.artillexstudios.axminions.gui.FuelMenu && open.owner == player.uniqueId) ||
             (open is com.artillexstudios.axminions.api.minions.Minion && open.getOwnerUUID() == player.uniqueId)) {
             online.closeInventory()
         }
