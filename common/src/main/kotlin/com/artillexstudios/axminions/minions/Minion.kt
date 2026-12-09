@@ -110,6 +110,9 @@ class Minion(
     private var ownerOnline = false
     private var unbreakable = false
 
+    // Ederus: moves the ticks this minion acts on, the same for its whole group (see MinionTicker.isDue)
+    internal var tickOffset = 0L
+
     init {
         spawn()
         Minions.load(this)
@@ -699,7 +702,12 @@ class Minion(
     }
 
     override fun setLinkedChest(location: Location?) {
+        val before = this.linkedChest
         this.linkedChest = location?.clone()
+        // Ederus: a minion that shares a chest goes in the same tick group (only when the chest really changes)
+        if (!sameBlock(before, location)) {
+            MinionTicker.layoutChanged()
+        }
         if (linkedChest != null) {
             Scheduler.get().executeAt(linkedChest) {
                 linkedInventory = (linkedChest?.block?.state as? Container)?.inventory
@@ -713,6 +721,13 @@ class Minion(
         AxMinionsPlugin.dataQueue.submit {
             AxMinionsPlugin.dataHandler.saveMinion(this)
         }
+    }
+
+    private fun sameBlock(a: Location?, b: Location?): Boolean {
+        if (a == null || b == null) return a == null && b == null
+        if (a.blockX != b.blockX || a.blockY != b.blockY || a.blockZ != b.blockZ) return false
+        if (!a.isWorldLoaded || !b.isWorldLoaded) return false
+        return a.world == b.world
     }
 
     override fun getLinkedChest(): Location? {

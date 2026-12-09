@@ -99,7 +99,7 @@ class SellerMinionType : MinionType("seller", AxMinionsPlugin.INSTANCE.getResour
     }
 
     override fun shouldRun(minion: Minion): Boolean {
-        return MinionTicker.getTick() % minion.getNextAction() == 0L
+        return MinionTicker.isDue(minion)
     }
 
     override fun onToolDirty(minion: Minion) {

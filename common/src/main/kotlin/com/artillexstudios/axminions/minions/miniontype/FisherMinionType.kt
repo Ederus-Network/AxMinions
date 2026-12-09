@@ -20,7 +20,7 @@ import org.bukkit.inventory.DoubleChestInventory
 class FisherMinionType : MinionType("fisher", AxMinionsPlugin.INSTANCE.getResource("minions/fisher.yml")!!) {
 
     override fun shouldRun(minion: Minion): Boolean {
-        return MinionTicker.getTick() % minion.getNextAction() == 0L
+        return MinionTicker.isDue(minion)
     }
 
     override fun onToolDirty(minion: Minion) {
