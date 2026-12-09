@@ -17,7 +17,7 @@ import org.bukkit.inventory.DoubleChestInventory
 class SlayerMinionType : MinionType("slayer", AxMinionsPlugin.INSTANCE.getResource("minions/slayer.yml")!!) {
 
     override fun shouldRun(minion: Minion): Boolean {
-        return MinionTicker.getTick() % minion.getNextAction() == 0L
+        return MinionTicker.isDue(minion)
     }
 
     override fun onToolDirty(minion: Minion) {

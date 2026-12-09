@@ -108,6 +108,7 @@ object Minions {
                 }
 
                 pos!!.addMinion(minion)
+                MinionTicker.layoutChanged()
             }
         } else {
             var pos: ChunkPos? = null
@@ -126,6 +127,7 @@ object Minions {
             }
 
            pos!!.addMinion(minion)
+            MinionTicker.layoutChanged()
         }
     }
 
@@ -144,6 +146,7 @@ object Minions {
                         if (next.removeMinion(minion)) {
                             iterator.remove()
                         }
+                        MinionTicker.layoutChanged()
                         break
                     }
                 }
@@ -157,6 +160,7 @@ object Minions {
                     if (next.removeMinion(minion)) {
                         iterator.remove()
                     }
+                    MinionTicker.layoutChanged()
                     break
                 }
             }

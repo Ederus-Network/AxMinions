@@ -22,7 +22,7 @@ import org.bukkit.inventory.ItemStack
 class FarmerMinionType : MinionType("farmer", AxMinionsPlugin.INSTANCE.getResource("minions/farmer.yml")!!, true) {
 
     override fun shouldRun(minion: Minion): Boolean {
-        return MinionTicker.getTick() % minion.getNextAction() == 0L
+        return MinionTicker.isDue(minion)
     }
 
     override fun onToolDirty(minion: Minion) {

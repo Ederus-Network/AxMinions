@@ -33,7 +33,7 @@ class CollectorMinionType : MinionType("collector", AxMinionsPlugin.INSTANCE.get
     }
 
     override fun shouldRun(minion: Minion): Boolean {
-        return MinionTicker.getTick() % minion.getNextAction() == 0L
+        return MinionTicker.isDue(minion)
     }
 
     override fun onToolDirty(minion: Minion) {
