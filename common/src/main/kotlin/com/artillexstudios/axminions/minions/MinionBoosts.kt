@@ -84,15 +84,16 @@ object MinionBoosts {
         return item
     }
 
-    /** What identifies [item] in boost.items: the MMOItems id, or SELLWAND_X3_INFINITA for an EDM wand. */
+    /** What identifies [item] in boost.items: the MMOItems id, or SELLWAND_X<multiplier>[_INFINITA] for an EDM wand. */
     fun idOf(item: ItemStack?): String? {
         if (item == null || item.type.isAir || !item.hasItemMeta()) return null
         val data = item.itemMeta!!.persistentDataContainer
         val multiplierKey = wandKey(data, "sellwand_multiplier")
         val multiplier = multiplierKey?.let { data.get(it, PersistentDataType.DOUBLE) }
         if (multiplier != null) {
-            // EDM 1.118.14+: each wand type says if it fits in a minion (sellwand_minion 1/0). Old wands do not say.
-            if (wandForMinion(data) == false) return null
+            // sellwand_minion (EDM 1.118.14+) is written once, when the wand is made, so it is not checked here:
+            // an entry in boost.items accepts the wand whatever it says (definitionFor), and with no entry
+            // only a wand marked for minions fits.
             val uses = wandKey(data, "sellwand_uses")?.let { data.get(it, PersistentDataType.INTEGER) } ?: 0
             val label = if (multiplier == Math.floor(multiplier)) multiplier.toInt().toString() else multiplier.toString().replace('.', '_')
             return "SELLWAND_X" + label + if (uses == -1) "_INFINITA" else ""

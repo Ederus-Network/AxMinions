@@ -197,8 +197,12 @@ boost:
   level: 10
   slot: 14
   icon: BLAZE_ROD
-  accepts: "<#FFF6A1>SellWand x3 Infinita"
+  accepts: "<#FFF6A1>SellWand x3 Infinita <gray>o <#7DF9FF>Kami Senryō"
   items:
     SELLWAND_X3_INFINITA:
       sell-multiplier: 3.0
+      duration: 0
+    # Kami Senryō (hito de temporada): x5 infinita.
+    SELLWAND_X5_INFINITA:
+      sell-multiplier: 5.0
       duration: 0
