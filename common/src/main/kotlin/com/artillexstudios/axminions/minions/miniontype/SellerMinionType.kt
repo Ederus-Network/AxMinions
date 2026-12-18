@@ -161,6 +161,8 @@ class SellerMinionType : MinionType("seller", AxMinionsPlugin.INSTANCE.getResour
             limitsLoaded = true
         }
 
+        // Ederus: a run that sells something spends one use of a limited wand in the boost slot.
+        val actionsBefore = minion.getActionAmount()
         for (it in minion.getLinkedInventory()!!.contents) {
             if (it == null || it.type == Material.AIR) {
                 continue
@@ -195,6 +197,10 @@ class SellerMinionType : MinionType("seller", AxMinionsPlugin.INSTANCE.getResour
             if (success) {
                 it.amount = 0
             }
+        }
+
+        if (minion.getActionAmount() > actionsBefore) {
+            com.artillexstudios.axminions.minions.MinionBoosts.spendWandUse(minion)
         }
 
         if (dailyLimits.isDirty() && System.currentTimeMillis() - lastLimitsSave >= LIMITS_SAVE_EVERY_MS) {

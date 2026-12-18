@@ -197,6 +197,45 @@ object MinionBoosts {
         return definition
     }
 
+    /**
+     * Seller: an EDM wand with limited uses (the clan Deluxe) spends one use each time the minion
+     * sells something, like a chest emptied by hand. At 0 the wand is gone and the owner is told.
+     * Wands with infinite uses (-1) and anything that is not a wand are left alone.
+     */
+    fun spendWandUse(minion: Minion) {
+        if (active(minion) == null) return
+        val locationId = minion.getLocationId()
+        val item = boosts[locationId] ?: return
+        val meta = item.itemMeta ?: return
+        val data = meta.persistentDataContainer
+        val usesKey = wandKey(data, "sellwand_uses") ?: return
+        val uses = data.get(usesKey, PersistentDataType.INTEGER) ?: return
+        if (uses <= 0) return
+        val left = uses - 1
+        if (left <= 0) {
+            if (!boosts.remove(locationId, item)) return
+            set(locationId, null)
+            minion.markDirty()
+            com.artillexstudios.axapi.scheduler.Scheduler.get().run { _ ->
+                minion.updateInventories()
+                minion.getOwner()?.player?.sendMessage(StringUtils.formatToString(Messages.PREFIX() +
+                    message("wand-worn", "<#FFAA00>La SellWand de uno de tus vendedores se ha gastado.")))
+            }
+            return
+        }
+        data.set(usesKey, PersistentDataType.INTEGER, left)
+        // The "Usos: N/M" line of the lore, so the menu shows what is left.
+        // Legacy lore: this module builds against the Spigot API. Every line starts with a colour, so no italics.
+        @Suppress("DEPRECATION")
+        meta.lore?.let { lore ->
+            val pattern = Regex("\\d+/(\\d+)")
+            @Suppress("DEPRECATION")
+            meta.lore = lore.map { line -> if (line.contains("Usos")) pattern.replace(line) { m -> "$left/" + m.groupValues[1] } else line }
+        }
+        item.itemMeta = meta
+        set(locationId, item)
+    }
+
     /** Multiplier for the time between actions (1.0 = normal). */
     fun speedFactor(minion: Minion): Double {
         val speed = active(minion)?.speed ?: return 1.0
